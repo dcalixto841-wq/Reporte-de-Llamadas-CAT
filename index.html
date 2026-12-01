@@ -43,10 +43,18 @@
   .asof{ text-align:right; font-size:12.5px; color:var(--muted); }
   .asof b{ color:var(--ink); font-weight:600; }
 
-  nav.tabs{ display:flex; gap:4px; background:var(--surface-2); padding:4px; border-radius:10px; margin-bottom:20px; overflow-x:auto; }
+  nav.tabs{ display:flex; gap:4px; background:var(--surface-2); padding:4px; border-radius:10px; margin-bottom:14px; overflow-x:auto; }
   nav.tabs button{ appearance:none; border:0; background:transparent; color:var(--muted); font:inherit; font-weight:600;
     font-size:13px; padding:8px 14px; border-radius:7px; cursor:pointer; white-space:nowrap; }
   nav.tabs button.active{ background:var(--surface); color:var(--ink); box-shadow:var(--shadow); }
+
+  .filters-row{ display:flex; gap:10px; margin-bottom:20px; flex-wrap:wrap; }
+  select.filter-select{ appearance:none; -webkit-appearance:none; background:var(--surface); color:var(--ink);
+    border:1px solid var(--line); font:inherit; font-weight:600; font-size:13px; padding:9px 34px 9px 14px;
+    border-radius:10px; cursor:pointer; box-shadow:var(--shadow); min-width:190px; max-width:100%;
+    background-image:url("data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill='%235c6b66' d='M5.5 7.5l4.5 4.5 4.5-4.5z'/%3E%3C/svg%3E");
+    background-repeat:no-repeat; background-position:right 12px center; background-size:14px; }
+  select.filter-select:focus{ outline:2px solid var(--accent); outline-offset:1px; }
 
   .alert{ display:flex; align-items:center; gap:14px; border-radius:12px; padding:14px 18px; margin-bottom:22px; border:1px solid var(--line); }
   .alert.has-issues{ background:var(--crit-bg); border-color:transparent; }
@@ -150,9 +158,10 @@
     <div class="asof">Generado a partir de la hoja de respuestas<br><b id="asof-time">—</b></div>
   </header>
 
-  <nav class="tabs" id="tabs"></nav>
-
-  <nav class="tabs" id="month-tabs"></nav>
+  <div class="filters-row">
+    <select class="filter-select" id="campaign-select" aria-label="Filtrar por campaña"></select>
+    <select class="filter-select" id="month-select" aria-label="Filtrar por mes"></select>
+  </div>
 
   <div class="alert" id="alert-box"></div>
 
@@ -220,31 +229,32 @@ const CALLS = [{"ts": "2026-09-04 13:34:01", "hora": "13:34", "agente": "Jazmín
   const months = Array.from(new Set(CALLS.map(c => monthKey(c.fecha)).filter(Boolean))).sort();
   let activeMonth = 'Todos';
 
-  function renderTabs(){
-    const tabs = document.getElementById('tabs');
-    const all = ['Todas', ...campaigns];
-    const monthRows = activeMonth === 'Todos' ? CALLS : CALLS.filter(c => monthKey(c.fecha) === activeMonth);
-    tabs.innerHTML = all.map(name => {
-      const n = name === 'Todas' ? monthRows.length : monthRows.filter(c => c.campana.trim() === name).length;
-      return `<button data-tab="${escapeHtml(name)}" class="${name === activeTab ? 'active' : ''}">${escapeHtml(name)} <span style="opacity:.6;">(${n})</span></button>`;
-    }).join('');
-    tabs.querySelectorAll('button').forEach(btn => {
-      btn.addEventListener('click', () => { activeTab = btn.dataset.tab; renderAll(); });
-    });
+  function normPhone(p){
+    const d = (p||'').replace(/\D/g,'');
+    return d.length >= 7 ? d : null;
   }
 
-  function renderMonthTabs(){
-    const tabs = document.getElementById('month-tabs');
+  function renderCampaignSelect(){
+    const sel = document.getElementById('campaign-select');
+    const all = ['Todas', ...campaigns];
+    const monthRows = activeMonth === 'Todos' ? CALLS : CALLS.filter(c => monthKey(c.fecha) === activeMonth);
+    sel.innerHTML = all.map(name => {
+      const n = name === 'Todas' ? monthRows.length : monthRows.filter(c => c.campana.trim() === name).length;
+      return `<option value="${escapeHtml(name)}" ${name === activeTab ? 'selected' : ''}>${escapeHtml(name)} (${n})</option>`;
+    }).join('');
+    sel.onchange = () => { activeTab = sel.value; renderAll(); };
+  }
+
+  function renderMonthSelect(){
+    const sel = document.getElementById('month-select');
     const all = ['Todos', ...months];
     const campRows = activeTab === 'Todas' ? CALLS : CALLS.filter(c => c.campana.trim() === activeTab);
-    tabs.innerHTML = all.map(key => {
+    sel.innerHTML = all.map(key => {
       const label = key === 'Todos' ? 'Todos los meses' : monthLabel(key);
       const n = key === 'Todos' ? campRows.length : campRows.filter(c => monthKey(c.fecha) === key).length;
-      return `<button data-tab="${escapeHtml(key)}" class="${key === activeMonth ? 'active' : ''}">${escapeHtml(label)} <span style="opacity:.6;">(${n})</span></button>`;
+      return `<option value="${escapeHtml(key)}" ${key === activeMonth ? 'selected' : ''}>${escapeHtml(label)} (${n})</option>`;
     }).join('');
-    tabs.querySelectorAll('button').forEach(btn => {
-      btn.addEventListener('click', () => { activeMonth = btn.dataset.tab; renderAll(); });
-    });
+    sel.onchange = () => { activeMonth = sel.value; renderAll(); };
   }
 
   function filtered(){
@@ -252,11 +262,6 @@ const CALLS = [{"ts": "2026-09-04 13:34:01", "hora": "13:34", "agente": "Jazmín
       (activeTab === 'Todas' || c.campana.trim() === activeTab) &&
       (activeMonth === 'Todos' || monthKey(c.fecha) === activeMonth)
     );
-  }
-
-  function normPhone(p){
-    const d = (p||'').replace(/\D/g,'');
-    return d.length >= 7 ? d : null;
   }
 
   // Un cliente se identifica por teléfono (o por nombre si no hay teléfono).
@@ -276,8 +281,11 @@ const CALLS = [{"ts": "2026-09-04 13:34:01", "hora": "13:34", "agente": "Jazmín
   }
 
   function effectiveOpenIssues(rows){
-    // "abierta de verdad": Pendiente/Seguimiento/Escalada Y ninguna llamada más nueva del mismo cliente ya la cerró.
-    return rows.filter(c => isOpenStatus(c.estatus) && isLatestForClient(c, rows));
+    // "abierta de verdad": Pendiente/Seguimiento/Escalada Y ninguna llamada más nueva del mismo
+    // cliente YA LA CERRÓ — comparando contra TODO el historial (CALLS), no solo contra el filtro
+    // de mes/campaña/cliente activo. Así, si filtras a "Septiembre" y una llamada de ahí quedó
+    // Pendiente pero en Octubre ya se resolvió, no vuelve a contar como abierta.
+    return rows.filter(c => isOpenStatus(c.estatus) && isLatestForClient(c, CALLS));
   }
 
   function daysSince(ts){
@@ -464,8 +472,8 @@ const CALLS = [{"ts": "2026-09-04 13:34:01", "hora": "13:34", "agente": "Jazmín
   }
 
   function renderAll(){
-    renderTabs();
-    renderMonthTabs();
+    renderCampaignSelect();
+    renderMonthSelect();
     const rows = filtered();
     renderAlert(rows);
     renderStats(rows);
@@ -477,7 +485,7 @@ const CALLS = [{"ts": "2026-09-04 13:34:01", "hora": "13:34", "agente": "Jazmín
     renderTable(rows);
   }
 
-  document.getElementById('asof-time').textContent = '01/12/2026 20:45 UTC';
+  document.getElementById('asof-time').textContent = '01/12/2026 21:12 UTC';
   renderAll();
 </script>
 
